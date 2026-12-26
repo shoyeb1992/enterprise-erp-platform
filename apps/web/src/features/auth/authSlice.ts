@@ -15,14 +15,12 @@ interface AuthState {
 
 const initialState: AuthState = {
   user: null,
-  isAuthenticated: Boolean(localStorage.getItem("accessToken")),
+  isAuthenticated: false,
 };
 
 const authSlice = createSlice({
   name: "auth",
-
   initialState,
-
   reducers: {
     setCredentials: (state, action: PayloadAction<AuthUser>) => {
       state.user = action.payload;
