@@ -78,8 +78,7 @@ const baseQueryWithReauth: BaseQueryFn<
 
   if (
     result.error?.status === 401 &&
-    requestUrl !== "/auth/login" &&
-    requestUrl !== "/auth/refresh"
+    !["/auth/login", "/auth/refresh", "/auth/logout"].includes(requestUrl)
   ) {
     if (!refreshPromise) {
       refreshPromise = (async () => {
@@ -143,7 +142,13 @@ export const authApi = createApi({
     me: builder.query<MeResponse, void>({
       query: () => "/auth/me",
     }),
+    logout: builder.mutation<{ success: boolean; message: string }, void>({
+      query: () => ({
+        url: "/auth/logout",
+        method: "POST",
+      }),
+    }),
   }),
 });
 
-export const { useLoginMutation, useMeQuery } = authApi;
+export const { useLoginMutation, useMeQuery, useLogoutMutation } = authApi;

@@ -1,25 +1,42 @@
-import { Controller, Get } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  NotFoundException,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+
+import type { FastifyRequest } from "fastify";
+
 import { UsersService } from "./users.service";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+
+interface AuthenticatedRequest extends FastifyRequest {
+  user: {
+    userId: string;
+    username: string;
+    email?: string;
+    role?: string;
+  };
+}
 
 @Controller("users")
+@UseGuards(JwtAuthGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get("test")
-  async testUser() {
-    const user = await this.usersService.findByUsername("ketset");
+  async testUser(@Req() req: AuthenticatedRequest) {
+    const user = await this.usersService.findById(req.user.userId);
 
     if (!user) {
-      return {
-        success: false,
-        message: "User not found",
-      };
+      throw new NotFoundException("User not found");
     }
 
     return {
       success: true,
       data: {
-        id: user._id,
+        id: user._id.toString(),
         name: user.name,
         username: user.username,
         email: user.email,

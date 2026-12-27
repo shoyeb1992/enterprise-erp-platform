@@ -21,6 +21,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { drawerWidth } from "./Sidebar";
+import { useAppDispatch } from "../../app/hooks";
+import { clearCredentials } from "../../features/auth/authSlice";
+import { useLogoutMutation } from "../../features/auth/authApi";
 
 interface TopbarProps {
   onMenuClick: () => void;
@@ -36,6 +39,9 @@ interface LoggedInUser {
 
 function Topbar({ onMenuClick }: TopbarProps) {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
+
+  const [logout, { isLoading: isLoggingOut }] = useLogoutMutation();
 
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
@@ -51,13 +57,17 @@ function Topbar({ onMenuClick }: TopbarProps) {
     setAnchorEl(null);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-
+  const handleLogout = async () => {
     handleMenuClose();
 
-    navigate("/login", { replace: true });
+    try {
+      await logout().unwrap();
+    } catch (error) {
+      console.error("Backend logout failed:", error);
+    } finally {
+      dispatch(clearCredentials());
+      navigate("/login", { replace: true });
+    }
   };
 
   return (
@@ -70,12 +80,10 @@ function Topbar({ onMenuClick }: TopbarProps) {
           xs: "100%",
           md: `calc(100% - ${drawerWidth}px)`,
         },
-
         ml: {
           xs: 0,
           md: `${drawerWidth}px`,
         },
-
         borderBottom: "1px solid",
         borderColor: "divider",
         backgroundColor: "background.paper",
@@ -144,9 +152,9 @@ function Topbar({ onMenuClick }: TopbarProps) {
           open={Boolean(anchorEl)}
           onClose={handleMenuClose}
         >
-          <MenuItem onClick={handleLogout}>
+          <MenuItem onClick={handleLogout} disabled={isLoggingOut}>
             <Logout fontSize="small" sx={{ mr: 1 }} />
-            Logout
+            {isLoggingOut ? "Logging out..." : "Logout"}
           </MenuItem>
         </MuiMenu>
       </Toolbar>
