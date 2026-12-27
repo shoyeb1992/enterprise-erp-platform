@@ -1,5 +1,13 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
+import type {
+  BaseQueryFn,
+  FetchArgs,
+  FetchBaseQueryError,
+} from "@reduxjs/toolkit/query";
+
+import { clearCredentials } from "./authSlice";
+
 interface LoginRequest {
   usernameOrEmail: string;
   password: string;
@@ -32,24 +40,96 @@ interface MeResponse {
   };
 }
 
+interface RefreshResponse {
+  success: boolean;
+  message: string;
+  data: {
+    accessToken: string;
+  };
+}
+
+const baseQuery = fetchBaseQuery({
+  baseUrl: "http://localhost:3000",
+  credentials: "include",
+
+  prepareHeaders: (headers) => {
+    const token = localStorage.getItem("accessToken");
+
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+
+    //headers.set("Content-Type", "application/json");
+
+    return headers;
+  },
+});
+
+let refreshPromise: Promise<string | null> | null = null;
+
+const baseQueryWithReauth: BaseQueryFn<
+  string | FetchArgs,
+  unknown,
+  FetchBaseQueryError
+> = async (args, api, extraOptions) => {
+  let result = await baseQuery(args, api, extraOptions);
+
+  const requestUrl = typeof args === "string" ? args : args.url;
+
+  if (
+    result.error?.status === 401 &&
+    requestUrl !== "/auth/login" &&
+    requestUrl !== "/auth/refresh"
+  ) {
+    if (!refreshPromise) {
+      refreshPromise = (async () => {
+        const refreshResult = await baseQuery(
+          {
+            url: "/auth/refresh",
+            method: "POST",
+          },
+          api,
+          extraOptions,
+        );
+
+        if (refreshResult.data) {
+          const refreshData = refreshResult.data as RefreshResponse;
+
+          const newAccessToken = refreshData.data?.accessToken;
+
+          if (newAccessToken) {
+            localStorage.setItem("accessToken", newAccessToken);
+            return newAccessToken;
+          }
+        }
+
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("user");
+        api.dispatch(clearCredentials());
+
+        return null;
+      })();
+    }
+
+    const currentRefreshPromise = refreshPromise;
+    const newAccessToken = await currentRefreshPromise;
+
+    if (refreshPromise === currentRefreshPromise) {
+      refreshPromise = null;
+    }
+
+    if (newAccessToken) {
+      result = await baseQuery(args, api, extraOptions);
+    }
+  }
+
+  return result;
+};
+
 export const authApi = createApi({
   reducerPath: "authApi",
 
-  baseQuery: fetchBaseQuery({
-    baseUrl: "http://localhost:3000",
-
-    prepareHeaders: (headers) => {
-      const token = localStorage.getItem("accessToken");
-
-      if (token) {
-        headers.set("Authorization", `Bearer ${token}`);
-      }
-
-      headers.set("Content-Type", "application/json");
-
-      return headers;
-    },
-  }),
+  baseQuery: baseQueryWithReauth,
 
   endpoints: (builder) => ({
     login: builder.mutation<LoginResponse, LoginRequest>({
